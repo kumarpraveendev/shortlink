@@ -1,0 +1,11 @@
+# Non-secret configuration, injected as env vars into the app container.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shortlink-config
+data:
+  BASE_URL: "http://shortlink.local"
+  CODE_LENGTH: "7"
+  LOG_LEVEL: "info"
+  REDIS_HOST: "shortlink-redis"
+  REDIS_PORT: "6379"

@@ -1,0 +1,42 @@
+# A single-replica Redis for the demo. NOTE: this uses ephemeral storage, so data
+# is lost if the pod restarts. For anything real, use a managed Redis or a
+# StatefulSet with a PersistentVolumeClaim (see README "Production notes").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shortlink-redis
+  labels: { app: shortlink-redis }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: shortlink-redis }
+  template:
+    metadata:
+      labels: { app: shortlink-redis }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["--requirepass", "$(REDIS_PASSWORD)"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: shortlink-secret, key: REDIS_PASSWORD }
+          ports:
+            - { name: redis, containerPort: 6379 }
+          readinessProbe:
+            exec: { command: ["redis-cli", "ping"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "200m", memory: "256Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shortlink-redis
+  labels: { app: shortlink-redis }
+spec:
+  selector: { app: shortlink-redis }
+  ports:
+    - { name: redis, port: 6379, targetPort: redis }

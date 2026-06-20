@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shortlink
+  labels: { app: shortlink }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: shortlink }
+  # Zero-downtime rolling updates: never drop below full capacity, add one at a time.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: shortlink }
+      annotations:                       # tells Prometheus to scrape /metrics
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      # Give the app time to drain in-flight requests on SIGTERM. The preStop
+      # sleep covers the brief window where the pod is still in Service endpoints
+      # after Kubernetes decides to terminate it.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: shortlink
+          image: shortlink:dev
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - configMapRef: { name: shortlink-config }
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: shortlink-secret, key: REDIS_PASSWORD }
+            - name: APP_VERSION
+              value: "1.0.0"
+          # Liveness: restart the pod only if the process itself is wedged.
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          # Readiness: take the pod out of the Service if it can't serve (e.g.
+          # Redis is unreachable, or it's draining) — without restarting it.
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              exec: { command: ["sleep", "5"] }
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "250m", memory: "128Mi" }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

@@ -1,0 +1,18 @@
+# Scale the API between 3 and 10 pods based on CPU. Requires metrics-server in the
+# cluster (kind: `kubectl apply` the metrics-server, or it's built into most clouds).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: shortlink
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: shortlink
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
